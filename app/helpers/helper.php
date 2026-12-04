@@ -55,21 +55,17 @@ if (!function_exists('hasPermission')) {
 }
 
 
-if (!function_exists('canManageRole')) {
+if (!function_exists('canRole')) {
+    function canRole(string $action, int $roleId = 0)
+    {
+        $admin = session('admin');
+        return $admin ? app(\App\Services\PermissionService::class)->canManage($admin, $action, $roleId): false;
+    }
+}
 
+if (!function_exists('canManageRole')) {
     function canManageRole($managedRoleId, $action)
     {
-        $companyId = (int) session('admin')->company_id;
-        $managerRoleId = (int) session('admin')->role_id;
-
-        $allowedActions = ['can_create', 'can_edit', 'can_delete', 'can_assign_permissions', 'can_assign_users'];
-        if (!in_array($action, $allowedActions, true)) return false;
-
-        return DB::table('role_management')
-            ->where('company_id', $companyId)
-            ->where('manager_role_id', $managerRoleId)
-            ->where('managed_role_id', $managedRoleId)
-            ->where($action, 1)
-            ->exists();
+        return canRole($action, (int) $managedRoleId);
     }
 }

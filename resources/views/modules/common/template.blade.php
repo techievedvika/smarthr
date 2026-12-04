@@ -839,6 +839,20 @@
 	<script src="{{ url('/') }}/backend_assets/plugins/flatpickr/plugins/monthSelect/index.js"></script>
 	<script src="{{ url('/') }}/backend_assets/js/script.js"></script>
 	<script src="{{ asset('backend_assets/js/hrorbit.js') }}"></script>
+	<script>
+		$(function () {
+			const messages = {{ \Illuminate\Support\Js::from([
+				'success' => session('success'),
+				'error' => session('error'),
+				'warning' => session('warning'),
+				'info' => session('info')
+			]) }};
+
+			Object.entries(messages).forEach(([type, message]) => {
+				if (message) HRO.toast(message, type);
+			});
+		});
+	</script>
     @yield('script')
 	<script>		
 	document.addEventListener('DOMContentLoaded', function () {

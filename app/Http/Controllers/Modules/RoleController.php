@@ -41,11 +41,14 @@ class RoleController extends Controller{
         $companyId = (int) session('admin')->company_id;
 
         if ($request->boolean('edit_role')) {
+            $request->validate(['id' => 'required|integer|min:1']);
+
+            $this->authorizeRoleAction('can_edit', (int) $request->id);
+
             $role = DB::table('roles')
                 ->where('id', $request->id)
                 ->where('company_id', $companyId)
-                ->where('is_system', 0)
-                ->first();
+                ->where('is_system', 0)->first();
 
             if (!$role) {
                 return response()->json(['message' => 'Role not found.'], 404);
@@ -147,19 +150,40 @@ class RoleController extends Controller{
                 ? '<span class="badge bg-success-transparent text-success">Active</span>'
                 : '<span class="badge bg-danger-transparent text-danger">Inactive</span>';
 
+            $actionHtml = '<div class="d-flex justify-content-end gap-2 action-icon">';
+
             if ($isSystem) {
-                $actionHtml = '<span class="text-muted d-flex  justify-content-end">Protected</span>';
+                $actionHtml .= '<span class="text-muted">Protected</span>';
             } else {
-                $this->authorizeRoleAction('can_edit', (int) $request->id);
-                $actionHtml = '<div class="d-flex justify-content-end gap-2 action-icon">
-                    <a href="javascript:void(0)" class="editRole" data-id="' . (int) $role->id . '" title="Edit">
+                $hasAction = false;
+
+                if (canRole('can_edit', (int) $role->id)) {
+                    $actionHtml .= '<a href="javascript:void(0)" class="editRole"
+                        data-id="' . (int) $role->id . '" title="Edit">
                         <i class="ti ti-edit"></i>
-                    </a>
-                    <a href="javascript:void(0)" class="toggleRole ' . ($isActive ? 'btn-light-danger' : 'btn-light-success') . '" data-id="' . (int) $role->id . '" data-status="' . ($isActive ? 2 : 1) . '" title="' . ($isActive ? 'Deactivate' : 'Activate') . '">
+                    </a>';
+
+                    $hasAction = true;
+                }
+
+                if (canRole('can_delete', (int) $role->id)) {
+                    $actionHtml .= '<a href="javascript:void(0)"
+                        class="toggleRole ' . ($isActive ? 'btn-light-danger' : 'btn-light-success') . '"
+                        data-id="' . (int) $role->id . '"
+                        data-status="' . ($isActive ? 2 : 1) . '"
+                        title="' . ($isActive ? 'Deactivate' : 'Activate') . '">
                         <i class="ti ' . ($isActive ? 'ti-ban' : 'ti-check') . '"></i>
-                    </a>
-                </div>';
+                    </a>';
+
+                    $hasAction = true;
+                }
+
+                if (!$hasAction) {
+                    $actionHtml .= '<span class="text-muted">No Access</span>';
+                }
             }
+
+            $actionHtml .= '</div>';
 
             return [
                 'serial' => $start + $index + 1,
@@ -480,6 +504,11 @@ class RoleController extends Controller{
 
     public function save_role_management(Request $request)
     {
+        abort_unless( session('admin')->is_company_owner,
+            403,
+            'You are not authorized to manage role delegation.'
+        );
+
         $companyId = (int) session('admin')->company_id;
 
         $request->validate([
@@ -491,27 +520,19 @@ class RoleController extends Controller{
             'can_assign_permissions' => 'nullable|boolean',
             'can_assign_users' => 'nullable|boolean'
         ]);
-
-        $managerRole = DB::table('roles')
-            ->where('id', $request->manager_role_id)
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
-            ->where('status_id', 1)
-            ->first();
+        $service = app(PermissionService::class);
+        $managerRole = $service->companyRoles($companyId)
+                    ->where('id', $request->manager_role_id)
+                    ->where('status_id', 1)->first();
 
         if (!$managerRole) {
             return response()->json(['status' => false, 'message' => 'Manager role not found.'], 404);
         }
 
         if ($request->managed_role_id != 0) {
-            $targetRole = DB::table('roles')
-                ->where('id', $request->managed_role_id)
-                ->where(function ($q) use ($companyId) {
-                    $q->where('company_id', 0)->orWhere('company_id', $companyId);
-                })
-                ->where('status_id', 1)
-                ->first();
+           $targetRole = $service->companyRoles($companyId)
+                    ->where('id', $request->managed_role_id)
+                    ->where('status_id', 1)->first();
 
             if (!$targetRole) {
                 return response()->json(['status' => false, 'message' => 'Target role not found.'], 404);

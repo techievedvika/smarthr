@@ -3,6 +3,9 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,7 +29,42 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => \App\Http\Middleware\CheckPermission::class,
         ]);
     })
-    ->withExceptions(function ($exceptions): void {
-        // Custom exception handling
+    ->withExceptions(function (Exceptions $exceptions): void {
+
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
+
+            if ($e->getStatusCode() !== 403) {
+                return null;
+            }
+
+            $message = $e->getMessage() ?: 'You do not have permission to perform this action.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $message
+                ], 403);
+            }
+
+            if (!$request->is('modules/*') || !session('admin')) {
+                return null;
+            }
+
+            if (!$request->isMethod('GET') && !$request->isMethod('HEAD')) {
+                if ($request->routeIs('employees.*') && hasPermission('employees.view_all')) {
+                    return redirect()->route('employee.list')->with('error', $message);
+                }
+
+                if ($request->routeIs('departments.*') && hasPermission('departments.view')) {
+                    return redirect()->route('employee.department')->with('error', $message);
+                }
+
+                if ($request->routeIs('designations.*') && hasPermission('designations.view')) {
+                    return redirect()->route('employee.designation')->with('error', $message);
+                }
+            }
+
+            return redirect()->route('dashboard')->with('error', $message);
+        });
     })
     ->create();

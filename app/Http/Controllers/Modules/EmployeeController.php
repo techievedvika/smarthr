@@ -16,13 +16,11 @@ class EmployeeController extends Controller
 {
     private function authorizeAccountRole(int $roleId): void
     {
-        abort_unless(
-            app(PermissionService::class)->canManage(session('admin'), 'can_assign_users', $roleId  ),  403,
+        abort_unless( canRole('can_assign_users', $roleId),   403,
             'You are not authorized to assign or manage this account role.'
         );
     }
-
-    //Department Start
+        //Department Start
 
     public function department()
     {
@@ -468,8 +466,7 @@ class EmployeeController extends Controller
         $employeeCodeRule = Rule::unique('employees', 'employee_code')
             ->where(fn($query) => $query->where('company_id', $companyId));
 
-        $emailRule = Rule::unique('users', 'email')
-            ->where(fn($query) => $query->where('company_id', $companyId));
+        $emailRule = Rule::unique('users', 'email');
 
         if ($employeeId) {
             $employeeCodeRule->ignore($employeeId);
@@ -489,6 +486,16 @@ class EmployeeController extends Controller
             'first_name' => 'required|string|max:100',
             'last_name' => 'nullable|string|max:100',
             'email' => ['nullable', 'email', 'max:255', $emailRule],
+            'role_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('roles', 'id')->where(fn($query) =>
+                    $query->whereIn('company_id', [0, $companyId])
+                        ->where('status_id', 1)
+                        ->where('is_platform', 0)
+                        ->where('is_company_owner', 0)
+                )
+            ],
             'phone' => ['nullable', 'regex:/^[6-9][0-9]{9}$/'],
             'gender' => 'nullable|in:male,female,other',
             'date_of_birth' => 'nullable|date|before:today|before:joining_date',
@@ -593,11 +600,15 @@ class EmployeeController extends Controller
         }
 
         if (!empty($data['email']) && empty($data['role_id'])) {
-            return redirect()->back()->withErrors(['role_id' => 'Please select an account role when providing an email address.'])->withInput();
+            throw ValidationException::withMessages([
+                'role_id' => 'Please select an account role.'
+            ]);
         }
 
         if (empty($data['email']) && !empty($data['role_id'])) {
-            return redirect()->back()->withErrors(['email' => 'Please enter an email address when selecting an account role.'])->withInput();
+            throw ValidationException::withMessages([
+                'email' => 'Please enter an email address.'
+            ]);
         }
 
         $profileImage = null;
@@ -705,11 +716,18 @@ class EmployeeController extends Controller
 
             } catch (\Throwable $e) {
                 report($e);
-                return redirect()->back()->with('warning', 'Employee created successfully, but the account invitation email could not be sent. Please resend the invitation.');
+                return response()->json([
+                    'status' => true,
+                    'type' => 'warning',
+                    'message' => 'Employee created successfully, but the account invitation email could not be sent.'
+                ], 201);
             }
         }
 
-        return redirect()->back()->with('success', 'Employee added successfully!');
+        return response()->json([
+            'status' => true,
+            'message' => 'Employee added successfully!'
+        ], 201);
     }
 
 
@@ -919,9 +937,9 @@ class EmployeeController extends Controller
 
             $this->authorizeAccountRole((int) $account->role_id);
 
-            if (empty($data['email']) ) {
+            if (empty($data['email']) || empty($data['role_id'])) {
                 throw ValidationException::withMessages([
-                    'role_id' => 'Email are required for an existing account.'
+                    'role_id' => 'Email and account role are required for an existing account.'
                 ]);
             }
         }
@@ -991,7 +1009,10 @@ class EmployeeController extends Controller
                 ]);
         });
 
-        return redirect()->back()->with('success', 'Employee updated successfully!');
+        return response()->json([
+            'status' => true,
+            'message' => 'Employee updated successfully!'
+        ]);
     }
 
     public function employee_delete($id)
@@ -1026,7 +1047,10 @@ class EmployeeController extends Controller
             ->count();
 
         if ($reportingCount > 0) {
-            return redirect()->back()->with('error', 'This employee is assigned as a reporting manager. Reassign those employees before deleting.');
+            return response()->json([
+                'status' => false,
+                'message' => 'This employee is assigned as a reporting manager. Reassign those employees before deleting.'
+            ], 422);
         }
 
         DB::table('employees')
@@ -1038,7 +1062,10 @@ class EmployeeController extends Controller
                 'updated_at' => now(),
             ]);
 
-        return redirect()->back()->with('success', 'Employee deleted successfully!');
+        return response()->json([
+            'status' => true,
+            'message' => 'Employee deleted successfully!'
+        ]);
     }
 
      //Employee End

@@ -648,11 +648,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Delete employee confirmation - works with dynamically generated AJAX rows
-    document.addEventListener('submit', function (event) {
-        const form = event.target.closest('.delete-employee-form');
-        if (!form) return;
+    $(document).on('submit', '.delete-employee-form', function (e) {
+        e.preventDefault();
 
-        event.preventDefault();
+        const form = this;
 
         Swal.fire({
             title: 'Are you sure?',
@@ -660,15 +659,17 @@ document.addEventListener('DOMContentLoaded', function () {
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#f0592f',
-            cancelButtonColor: '#6c757d',
-            confirmButtonText: 'Yes, delete',
-            cancelButtonText: 'Cancel'
-        }).then(function (result) {
-            if (result.isConfirmed) {
-                HTMLFormElement.prototype.submit.call(form);
-            }
+            confirmButtonText: 'Yes, delete'
+        }).then(result => {
+            if (!result.isConfirmed) return;
+
+            HRO.submitForm(form, {
+                table: 'employeeTable'
+            });
         });
     });
+
+
 });
 
 // Export currently displayed page records
@@ -819,5 +820,24 @@ $('#edit_department_id').on('change', function () {
     filterDesignations('edit_department_id', 'edit_designation_id');
 });
 
+
+$(document).on('submit', '#addEmployeeForm', function (e) {
+    e.preventDefault();
+
+    HRO.submitForm(this, {
+        modal: '#add_employee',
+        table: 'employeeTable',
+        success: () => this.reset()
+    });
+});
+
+$(document).on('submit', '#editEmployeeForm', function (e) {
+    e.preventDefault();
+
+    HRO.submitForm(this, {
+        modal: '#edit_employee',
+        table: 'employeeTable'
+    });
+});
 </script>
 @endsection
