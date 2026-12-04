@@ -838,6 +838,7 @@
 	<script src="{{ url('/') }}/backend_assets/plugins/tom-select/tom-select.complete.min.js"></script>
 	<script src="{{ url('/') }}/backend_assets/plugins/flatpickr/plugins/monthSelect/index.js"></script>
 	<script src="{{ url('/') }}/backend_assets/js/script.js"></script>
+	<script src="{{ asset('backend_assets/js/hrorbit.js') }}"></script>
     @yield('script')
 	<script>		
 	document.addEventListener('DOMContentLoaded', function () {

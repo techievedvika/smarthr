@@ -193,11 +193,29 @@ class AuthController extends Controller
             // prints($employee);
 
         // Get permissions assigned to this role
+        // $permissions = DB::table('role_permissions as rp')
+        //     ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+        //     ->where('rp.role_id', (int) $user->role_id)
+        //     ->pluck('p.permission_name')
+        //     ->toArray();
+
+
         $permissions = DB::table('role_permissions as rp')
-            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-            ->where('rp.role_id', (int) $user->role_id)
-            ->pluck('p.permission_name')
-            ->toArray();
+                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+                ->where('rp.role_id', $user->role_id)
+                ->where(function ($query) use ($user) {
+                    if ($user->company_id === null) {
+                        $query->where('rp.company_id', 0)
+                            ->where('p.module_name', 'platform');
+                    } else {
+                        $query->whereIn('rp.company_id', [0, (int) $user->company_id])
+                            ->where('p.module_name', '!=', 'platform');
+                    }
+                })
+                ->distinct()
+                ->pluck('p.permission_name')
+                ->toArray();
+
         // prints($employee);
         $sessionUser = (object) [
             'id' => $user->id,

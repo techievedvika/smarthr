@@ -75,18 +75,22 @@ Route::middleware('hrorbit.auth')->prefix('modules')->group(function () {
 
 });
 
-Route::controller(RoleController::class)->prefix('modules')->group(function () {
-    Route::get('/role-permissions', 'role_permissions')->name('role_permissions');
-    Route::post('/get_permission_data', 'get_permission_data')->name('get_permission_data');
-    Route::post('/insert_role_permission', 'insert_role_permission')->name('insert_role_permission');
 
-    Route::get('/role', 'role')->name('role');
-    Route::match(['get', 'post'], 'get_role_data',  'get_role_data')->name('get_role_data');
-    Route::post('/role_store', 'role_store')->name('role_store');
-    Route::post('/role_update', 'role_update')->name('role_update');
-    Route::post('/role_status', 'role_status')->name('role_status');
+Route::middleware(['hrorbit.auth', 'permission:company.roles.manage'])
+    ->controller(RoleController::class)
+    ->prefix('modules')->group(function () {
 
-    Route::get('/role-management', 'role_management')->name('role_management');
-    Route::post('/get_role_management_data', 'get_role_management_data')->name('get_role_management_data');
-    Route::post('/save_role_management', 'save_role_management')->name('save_role_management');
-});
+        Route::get('/role', 'role')->name('role');
+        Route::match(['get', 'post'], '/get_role_data', 'get_role_data')->name('get_role_data');
+        Route::post('/role_store', 'role_store')->name('role_store');
+        Route::post('/role_update', 'role_update')->name('role_update');
+        Route::post('/role_status', 'role_status')->name('role_status');
+
+        Route::get('/role-permissions', 'role_permissions')->name('role_permissions');
+        Route::post('/get_permission_data', 'get_permission_data')->name('get_permission_data');
+        Route::post('/insert_role_permission', 'insert_role_permission')->name('insert_role_permission');
+
+        Route::get('/role-management', 'role_management')->name('role_management');
+        Route::post('/get_role_management_data', 'get_role_management_data')->name('get_role_management_data');
+        Route::post('/save_role_management', 'save_role_management')->name('save_role_management');
+    });

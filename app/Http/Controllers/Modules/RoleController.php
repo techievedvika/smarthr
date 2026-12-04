@@ -62,7 +62,11 @@ class RoleController extends Controller{
 
         $totalRecords = (clone $baseQuery)->count('r.id');
 
-        $query = (clone $baseQuery)->leftJoin('users as u', 'u.role_id', '=', 'r.id');
+        $query = (clone $baseQuery)
+                ->leftJoin('users as u', function ($join) use ($companyId) {
+                    $join->on('u.role_id', '=', 'r.id')
+                        ->where('u.company_id', '=', $companyId);
+                });
 
         if ($roleType === 'system') {
             $query->where('r.is_system', 1);
