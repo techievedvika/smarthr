@@ -182,33 +182,12 @@ $(document).ready(function () {
     $('#roleForm').on('submit', function (e) {
         e.preventDefault();
 
-        let id = $('#roleId').val();
-        let url = id ? "{{ route('role_update') }}" : "{{ route('role_store') }}";
-
-        $('#roleName').removeClass('is-invalid');
-        $('#roleNameError').text('');
-        $('#saveRoleBtn').prop('disabled', true).html('Saving...');
-
-        $.ajax({
-            url: url,
-            type: 'POST',
-            data: $(this).serialize(),
-            success: function (response) {
-                roleModal.hide();
-                Swal.fire('Success', response.message, 'success');
-                reloadServerSideTable('rolesTable');
-            },
-            error: function (xhr) {
-                if (xhr.status === 422 && xhr.responseJSON?.errors?.role_name) {
-                    $('#roleName').addClass('is-invalid');
-                    $('#roleNameError').text(xhr.responseJSON.errors.role_name[0]);
-                } else {
-                    Swal.fire('Error', xhr.responseJSON?.message || 'Something went wrong.', 'error');
-                }
-            },
-            complete: function () {
-                $('#saveRoleBtn').prop('disabled', false).html('<i class="ti ti-device-floppy me-1"></i> Save Role');
-            }
+        HRO.submitForm(this, {
+            url: $('#roleId').val()
+                ? "{{ route('role_update') }}"
+                : "{{ route('role_store') }}",
+            modal: '#roleModal',
+            table: 'rolesTable'
         });
     });
 

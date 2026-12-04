@@ -675,7 +675,7 @@
 						<ul>
 							<!-- Dashboard -->
 							<li>
-								<a href="{{ route('company.dashboard') }}">
+								<a href="{{ route('dashboard') }}">
 									<i class="ti ti-smart-home"></i>
 									<span>Dashboard</span>
 								</a>

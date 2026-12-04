@@ -9,6 +9,7 @@ use App\Http\Controllers\Modules\EmployeeDashboardController;
 use App\Http\Controllers\Modules\HrDashboardController;
 use App\Http\Controllers\Modules\SuperAdminDashboardController;
 use App\Http\Controllers\Modules\RoleController;
+use App\Http\Controllers\Modules\DashboardController;
 use App\Http\Controllers\Modules\EmployeeController;
 
 Route::get('/', [HomeController::class, 'index'])->name('index');
@@ -32,21 +33,12 @@ Route::post('/setup-password/{token}', [AuthController::class, 'setup_password_s
 
 Route::middleware('hrorbit.auth')->prefix('modules')->group(function () {
 
-    Route::middleware('hrorbit.role:1')->group(function () {
-        Route::get('/super-admin/dashboard', [SuperAdminDashboardController::class, 'dashboard'])->name('superadmin.dashboard');
-    });
+     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
 
-    Route::middleware('hrorbit.role:2')->group(function () {
-        Route::get('/company/dashboard', [CompanyDashboardController::class, 'dashboard'])->name('company.dashboard');
-    });
-
-    Route::middleware('hrorbit.role:3')->group(function () {
-        Route::get('/hr/dashboard', [HrDashboardController::class, 'dashboard'])->name('hr.dashboard');
-    });
-
-    Route::middleware('hrorbit.role:4')->group(function () {
-        Route::get('/employee/dashboard', [EmployeeDashboardController::class, 'dashboard'])->name('employee.dashboard');
-    });
+    Route::redirect('/super-admin/dashboard', '/modules/dashboard')->name('superadmin.dashboard');
+    Route::redirect('/company/dashboard', '/modules/dashboard')->name('company.dashboard');
+    Route::redirect('/hr/dashboard', '/modules/dashboard')->name('hr.dashboard');
+    Route::redirect('/employee/dashboard', '/modules/dashboard')->name('employee.dashboard');
 
     Route::middleware('permission:departments.view')->group(function () {
         Route::get('/departments', [EmployeeController::class, 'department'])->name('employee.department');
@@ -76,21 +68,23 @@ Route::middleware('hrorbit.auth')->prefix('modules')->group(function () {
 });
 
 
-Route::middleware(['hrorbit.auth', 'permission:company.roles.manage'])
-    ->controller(RoleController::class)
-    ->prefix('modules')->group(function () {
+    Route::middleware('hrorbit.auth')->controller(RoleController::class)->prefix('modules')->group(function () {
 
-        Route::get('/role', 'role')->name('role');
-        Route::match(['get', 'post'], '/get_role_data', 'get_role_data')->name('get_role_data');
-        Route::post('/role_store', 'role_store')->name('role_store');
-        Route::post('/role_update', 'role_update')->name('role_update');
-        Route::post('/role_status', 'role_status')->name('role_status');
+        Route::get('/role', 'role')->middleware('permission:company.roles.view')->name('role');
+        Route::match(['get', 'post'], '/get_role_data', 'get_role_data')->middleware('permission:company.roles.view')->name('get_role_data');
+        Route::post('/role_store', 'role_store')->middleware('permission:company.roles.create')->name('role_store');
+        Route::post('/role_update', 'role_update')->middleware('permission:company.roles.edit')->name('role_update');
+        Route::post('/role_status', 'role_status')->middleware('permission:company.roles.delete')->name('role_status');
 
-        Route::get('/role-permissions', 'role_permissions')->name('role_permissions');
-        Route::post('/get_permission_data', 'get_permission_data')->name('get_permission_data');
-        Route::post('/insert_role_permission', 'insert_role_permission')->name('insert_role_permission');
+        Route::middleware('permission:company.roles.permissions')->group(function () {
+            Route::get('/role-permissions', 'role_permissions')->name('role_permissions');
+            Route::post('/get_permission_data', 'get_permission_data')->name('get_permission_data');
+            Route::post('/insert_role_permission', 'insert_role_permission')->name('insert_role_permission');
+        });
 
-        Route::get('/role-management', 'role_management')->name('role_management');
-        Route::post('/get_role_management_data', 'get_role_management_data')->name('get_role_management_data');
-        Route::post('/save_role_management', 'save_role_management')->name('save_role_management');
+        Route::middleware('permission:company.roles.manage')->group(function () {
+            Route::get('/role-management', 'role_management')->name('role_management');
+            Route::post('/get_role_management_data', 'get_role_management_data')->name('get_role_management_data');
+            Route::post('/save_role_management', 'save_role_management')->name('save_role_management');
+        });
     });

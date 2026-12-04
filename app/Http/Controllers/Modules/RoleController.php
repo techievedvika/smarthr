@@ -3,11 +3,19 @@
 namespace App\Http\Controllers\Modules;
 
 use App\Http\Controllers\Controller;
+use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class RoleController extends Controller{
 
+    private function authorizeRoleAction(string $action, int $roleId = 0): void
+    {
+        abort_unless(
+            app(PermissionService::class)->canManage(session('admin'), $action, $roleId),
+            403, 'You are not authorized to manage this role.'  );
+    }
+    
     public function role()
     {
         $companyId = (int) session('admin')->company_id;
@@ -142,6 +150,7 @@ class RoleController extends Controller{
             if ($isSystem) {
                 $actionHtml = '<span class="text-muted d-flex  justify-content-end">Protected</span>';
             } else {
+                $this->authorizeRoleAction('can_edit', (int) $request->id);
                 $actionHtml = '<div class="d-flex justify-content-end gap-2 action-icon">
                     <a href="javascript:void(0)" class="editRole" data-id="' . (int) $role->id . '" title="Edit">
                         <i class="ti ti-edit"></i>
@@ -187,6 +196,8 @@ class RoleController extends Controller{
             'role_name' => 'required|string|max:50'
         ]);
 
+        $this->authorizeRoleAction('can_create');
+
         $admin = session('admin');
         $companyId = $admin->company_id;
         $roleName = trim($request->role_name);
@@ -226,6 +237,7 @@ class RoleController extends Controller{
             'id' => 'required|integer',
             'role_name' => 'required|string|max:50'
         ]);
+        $this->authorizeRoleAction('can_edit', (int) $request->id);
 
         $admin = session('admin');
         $companyId = $admin->company_id;
@@ -278,6 +290,8 @@ class RoleController extends Controller{
             'status_id' => 'required|in:1,2'
         ]);
 
+        $this->authorizeRoleAction('can_delete', (int) $request->id);
+
         $admin = session('admin');
 
         $updated = DB::table('roles')
@@ -305,58 +319,46 @@ class RoleController extends Controller{
 
     public function role_permissions()
     {
-        $companyId = (int) session('admin')->company_id;
+        $admin = session('admin');
+        $companyId = (int) $admin->company_id;
+        $service = app(PermissionService::class);
 
-        $roles = DB::table('roles')
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
+        $roles = $service->companyRoles($companyId)
             ->where('status_id', 1)
-            ->whereNotIn('id', [1,2])
-            ->orderBy('is_system', 'desc')
-            ->orderBy('role_name')
-            ->get();
+            ->orderByDesc('is_system')
+            ->orderBy('role_name')->get()
+            ->filter(fn($role) => $service->canManage(
+                $admin, 'can_assign_permissions', (int) $role->id
+            ))->values();
 
         $permissions = DB::table('permissions')
+            ->whereIn('permission_name', session('permissions', []))
+            ->where('module_name', '!=', 'platform')
+            ->where('permission_name', '!=', 'company.roles.manage')
             ->orderBy('module_name')
-            ->orderBy('id')
-            ->get()
-            ->groupBy('module_name');
+            ->orderBy('id')->get()->groupBy('module_name');
 
         return view('modules.role.role_permission', compact('roles', 'permissions'));
     }
-
     
     public function get_permission_data(Request $request)
     {
+        $request->validate([
+            'role_id' => 'required|integer|min:1'
+        ]);
+
         $companyId = (int) session('admin')->company_id;
-        $roleId = (int) $request->input('role_id');
+        $roleId = (int) $request->role_id;
+        $service = app(PermissionService::class);
 
-        if (!$roleId) {
-            return response()->json(['status' => false, 'message' => 'Please select a role.'], 422);
-        }
+        $this->authorizeRoleAction('can_assign_permissions', $roleId);
 
-        $role = DB::table('roles')
-            ->where('id', $roleId)
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
-            ->first();
-
-        if (!$role) {
-            return response()->json(['status' => false, 'message' => 'Role not found.'], 404);
-        }
-
-        $permissionIds = DB::table('role_permissions')
-            ->where('company_id', $companyId)
-            ->where('role_id', $roleId)
-            ->pluck('permission_id')
-            ->map(fn($id) => (int) $id)
-            ->toArray();
+        $role = $service->companyRoles($companyId)
+            ->where('id', $roleId)->first();
 
         return response()->json([
             'status' => true,
-            'permission_ids' => $permissionIds
+            'permission_ids' => $service->permissionIds($companyId, $role)
         ]);
     }
 
@@ -364,63 +366,52 @@ class RoleController extends Controller{
     public function insert_role_permission(Request $request)
     {
         $request->validate([
-            'role_id' => 'required|integer',
+            'role_id' => 'required|integer|min:1',
             'permission_ids' => 'nullable|array',
-            'permission_ids.*' => 'integer|distinct'
+            'permission_ids.*' => 'integer|distinct|exists:permissions,id'
         ]);
 
         $admin = session('admin');
         $companyId = (int) $admin->company_id;
         $roleId = (int) $request->role_id;
-        $permissionIds = array_unique(array_map('intval', $request->input('permission_ids', [])));
+        $permissionIds = array_unique(array_map('intval', $request->input('permission_ids') ?? []));
 
-        $role = DB::table('roles')
-            ->where('id', $roleId)
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
-            ->first();
+        $this->authorizeRoleAction('can_assign_permissions', $roleId);
 
-        if (!$role) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Role not found.'
-            ], 404);
-        }
+        $allowedIds = DB::table('permissions')
+            ->whereIn('permission_name', session('permissions', []))
+            ->where('module_name', '!=', 'platform')
+            ->where('permission_name', '!=', 'company.roles.manage')
+            ->pluck('id')->map(fn($id) => (int) $id)->toArray();
 
-        $validPermissions = DB::table('permissions')
-            ->whereIn('id', $permissionIds)
-            ->pluck('id')
-            ->map(fn($id) => (int) $id)
-            ->toArray();
-
-        if (count($validPermissions) !== count($permissionIds)) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Invalid permission selection.'
-            ], 422);
+        if (array_diff($permissionIds, $allowedIds)) {
+            abort(403, 'You cannot assign these permissions.');
         }
 
         DB::transaction(function () use ($companyId, $roleId, $permissionIds) {
+            DB::table('roles')->where('id', $roleId)->lockForUpdate()->first();
+
+            DB::table('company_role_permission_sets')->insertOrIgnore([
+                'company_id' => $companyId,
+                'role_id' => $roleId,
+                'created_at' => now(),
+                'updated_at' => now()
+            ]);
+
             DB::table('role_permissions')
                 ->where('company_id', $companyId)
-                ->where('role_id', $roleId)
-                ->delete();
+                ->where('role_id', $roleId)->delete();
 
             if (!empty($permissionIds)) {
-                $now = now();
-
-                $insertData = array_map(function ($permissionId) use ($companyId, $roleId, $now) {
-                    return [
+                DB::table('role_permissions')->insert(
+                    array_map(fn($permissionId) => [
                         'company_id' => $companyId,
                         'role_id' => $roleId,
                         'permission_id' => $permissionId,
-                        'created_at' => $now,
-                        'updated_at' => $now
-                    ];
-                }, $permissionIds);
-
-                DB::table('role_permissions')->insert($insertData);
+                        'created_at' => now(),
+                        'updated_at' => now()
+                    ], $permissionIds)
+                );
             }
         });
 
@@ -435,14 +426,11 @@ class RoleController extends Controller{
     {
         $companyId = (int) session('admin')->company_id;
 
-        $roles = DB::table('roles')
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
-            ->where('status_id', 1)
-            ->whereNotIn('id', [1,2])
-            ->orderBy('role_name')
-            ->get();
+        abort_unless(session('admin')->is_company_owner, 403);
+
+       $roles = app(PermissionService::class)->companyRoles($companyId)
+                ->where('status_id', 1)
+                ->orderBy('role_name')->get();
 
         return view('modules.role.role_management', compact('roles'));
     }
@@ -450,11 +438,13 @@ class RoleController extends Controller{
     public function get_role_management_data(Request $request)
     {
         $companyId = (int) session('admin')->company_id;
-
+        
         $request->validate([
             'manager_role_id' => 'required|integer|min:1',
             'managed_role_id' => 'required|integer|min:0'
-        ]);
+            ]);
+            
+        abort_unless(session('admin')->is_company_owner, 403);
 
         $managerRoleId = (int) $request->manager_role_id;
         $managedRoleId = (int) $request->managed_role_id;

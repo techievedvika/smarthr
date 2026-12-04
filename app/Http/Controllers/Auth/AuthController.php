@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\PermissionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -10,7 +11,7 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    private const ROLE_COMPANY_ADMIN = 2;
+    // private const ROLE_COMPANY_ADMIN = 2;
     private const STATUS_ACTIVE = 1;
     private const STATUS_PENDING = 4;
 
@@ -27,6 +28,8 @@ class AuthController extends Controller
 
         try {
             $userId = DB::transaction(function () use ($request) {
+                $defaultRole = DB::table('roles')->where('company_id', 0)->where('is_company_owner', 1)->where('is_platform', 0)->where('status_id', 1)->sole();
+
                 $companyId = DB::table('companies')->insertGetId([
                     'company_name' => $request->company_name,
                     'company_code' => 'HRO-' . Str::upper(Str::random(10)),
@@ -42,7 +45,7 @@ class AuthController extends Controller
                     'email' => $request->email,
                     'phone' => $request->phone,
                     'password' => encryptPassword($request->password),
-                    'role_id' => self::ROLE_COMPANY_ADMIN,
+                    'role_id' =>  $defaultRole->id,
                     'status_id' => self::STATUS_PENDING,
                     'email_verified_at' => null,
                     'created_at' => now(),
@@ -155,104 +158,71 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = DB::table('users')->where('email', $request->email)->first();
+        $user = DB::table('users')
+            ->where('email', strtolower(trim($request->email)))
+            ->first();
 
         if (!$user || !verifyPassword($request->password, $user->password)) {
-            return back()->withInput($request->only('email'))->with('error', 'Invalid email or password.');
+            return back()->withInput($request->only('email'))
+                ->with('error', 'Invalid email or password.');
         }
 
         if (!$user->email_verified_at) {
-            return back()->withInput($request->only('email'))->with('show_verification_form', true)->with('error', 'Please verify your email before logging in.');
+            return back()->withInput($request->only('email'))
+                ->with('show_verification_form', true)
+                ->with('error', 'Please verify your email before logging in.');
         }
 
-        if ((int) $user->status_id !== self::STATUS_ACTIVE) {
-            return back()->withInput($request->only('email'))->with('error', 'Your account is inactive. Please contact support.');
-        }
+        $permissionService = app(PermissionService::class);
+        $role = $permissionService->accountRole($user);
 
-        if (!in_array((int) $user->role_id, [1, 2, 3, 4], true)) {
-            return back()->withInput($request->only('email'))->with('error', 'Your account does not have a valid role. Please contact support.');
-        }
-
-        if ($user->company_id !== null) {
-            $company = DB::table('companies')->where('id', $user->company_id)->first();
-
-            if (!$company || (int) $company->status_id !== self::STATUS_ACTIVE || !$company->email_verified_at) {
-                return back()->withInput($request->only('email'))->with('error', 'Your company account is inactive or not verified.');
-            }
+        if (!$role) {
+            return back()->withInput($request->only('email'))
+                ->with('error', 'Your account, company or role is inactive or invalid.');
         }
 
         $employee = DB::table('employees as e')
-            ->leftJoin('departments as d', 'd.id', '=', 'e.department_id')
-            ->leftJoin('designations as des', 'des.id', '=', 'e.designation_id')
+            ->leftJoin('departments as d', function ($join) {
+                $join->on('d.id', '=', 'e.department_id')
+                    ->on('d.company_id', '=', 'e.company_id');
+            })
+            ->leftJoin('designations as des', function ($join) {
+                $join->on('des.id', '=', 'e.designation_id')
+                    ->on('des.company_id', '=', 'e.company_id');
+            })
             ->where('e.user_id', $user->id)
             ->where('e.company_id', $user->company_id)
-            ->where('e.status_id', '!=', 3)
-            ->select('e.profile_image', 'd.department_name', 'des.designation_name')
-            ->first();
+            ->where('e.status_id', 1)
+            ->select(
+                'e.id',
+                'e.profile_image',
+                'd.department_name',
+                'des.designation_name'
+            )->first();
 
-            // prints($employee);
-
-        // Get permissions assigned to this role
-        // $permissions = DB::table('role_permissions as rp')
-        //     ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-        //     ->where('rp.role_id', (int) $user->role_id)
-        //     ->pluck('p.permission_name')
-        //     ->toArray();
-
-
-        $permissions = DB::table('role_permissions as rp')
-                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-                ->where('rp.role_id', $user->role_id)
-                ->where(function ($query) use ($user) {
-                    if ($user->company_id === null) {
-                        $query->where('rp.company_id', 0)
-                            ->where('p.module_name', 'platform');
-                    } else {
-                        $query->whereIn('rp.company_id', [0, (int) $user->company_id])
-                            ->where('p.module_name', '!=', 'platform');
-                    }
-                })
-                ->distinct()
-                ->pluck('p.permission_name')
-                ->toArray();
-
-        // prints($employee);
         $sessionUser = (object) [
             'id' => $user->id,
             'company_id' => $user->company_id,
+            'employee_id' => $employee->id ?? null,
             'name' => $user->name,
             'email' => $user->email,
-            'role_id' => $user->role_id,
+            'role_id' => $role->id,
+            'role_name' => $role->role_name,
+            'is_platform' => (bool) $role->is_platform,
+            'is_company_owner' => (bool) $role->is_company_owner,
             'status_id' => $user->status_id,
-            'profile_image' => !empty($employee->profile_image) ? asset($employee->profile_image ? : 'backend_assets/img/profiles/user.jpg') : asset('backend_assets/img/profiles/user.jpg'),
+            'profile_image' => asset($employee->profile_image ?? 'backend_assets/img/profiles/user.jpg'),
             'department' => $employee->department_name ?? null,
             'designation' => $employee->designation_name ?? null,
         ];
 
         $request->session()->regenerate();
-        $request->session()->put('admin', $sessionUser);
-        $request->session()->put('permissions', $permissions);
+        $request->session()->put([
+            'admin' => $sessionUser,
+            'permissions' => $permissionService->permissions($user->company_id, $role),
+        ]);
 
-        // Redirect according to role
-        switch ((int) $user->role_id) {
-            case 1:
-                return redirect()->route('superadmin.dashboard');
-
-            case 2:
-                return redirect()->route('company.dashboard');
-
-            case 3:
-                return redirect()->route('hr.dashboard');
-
-            case 4:
-                return redirect()->route('employee.dashboard');
-
-            default:
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-
-                return redirect()->route('login')->with('error', 'Invalid user role.');
-        }
+        return redirect()->route('dashboard');
     }
 
     public function logout(Request $request)

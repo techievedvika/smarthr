@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Modules;
 
 use App\Http\Controllers\Controller;
+use App\Services\PermissionService;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -12,6 +14,14 @@ use Carbon\Carbon;
 
 class EmployeeController extends Controller
 {
+    private function authorizeAccountRole(int $roleId): void
+    {
+        abort_unless(
+            app(PermissionService::class)->canManage(session('admin'), 'can_assign_users', $roleId  ),  403,
+            'You are not authorized to assign or manage this account role.'
+        );
+    }
+
     //Department Start
 
     public function department()
@@ -479,13 +489,6 @@ class EmployeeController extends Controller
             'first_name' => 'required|string|max:100',
             'last_name' => 'nullable|string|max:100',
             'email' => ['nullable', 'email', 'max:255', $emailRule],
-            'role_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('roles', 'id')->where(function ($query) {
-                    $query->whereNotIn('role_name', ['Super Admin', 'Company Admin']);
-                })
-            ],
             'phone' => ['nullable', 'regex:/^[6-9][0-9]{9}$/'],
             'gender' => 'nullable|in:male,female,other',
             'date_of_birth' => 'nullable|date|before:today|before:joining_date',
@@ -546,10 +549,14 @@ class EmployeeController extends Controller
             ->orderBy('first_name')
             ->get(['id', 'employee_code', 'first_name', 'last_name']);
 
-        $roles = DB::table('roles')
-            ->whereNotIn('id', [1, 2])
-            ->orderBy('role_name')
-            ->get(['id', 'role_name']);
+        $service = app(PermissionService::class);
+
+        $roles = $service->companyRoles($companyId)
+            ->where('status_id', 1)
+            ->orderBy('role_name')->get(['id', 'role_name'])
+            ->filter(fn($role) => $service->canManage(
+                session('admin'), 'can_assign_users', (int) $role->id
+            ))->values();
 
         $employeeStats = [
             'total' => DB::table('employees')->where('company_id', $companyId)->where('status_id', '!=', 3)->count(),
@@ -580,6 +587,10 @@ class EmployeeController extends Controller
             $this->employeeValidationRules($request, $companyId),
             $this->employeeValidationMessages()
         );
+
+        if (!empty($data['role_id'])) {
+            $this->authorizeAccountRole((int) $data['role_id']);
+        }
 
         if (!empty($data['email']) && empty($data['role_id'])) {
             return redirect()->back()->withErrors(['role_id' => 'Please select an account role when providing an email address.'])->withInput();
@@ -899,6 +910,32 @@ class EmployeeController extends Controller
             $this->employeeValidationMessages()
         );
 
+        if ($employee->user_id) {
+            $account = DB::table('users')
+                ->where('id', $employee->user_id)
+                ->where('company_id', $companyId)->first();
+
+            abort_unless($account, 404);
+
+            $this->authorizeAccountRole((int) $account->role_id);
+
+            if (empty($data['email']) ) {
+                throw ValidationException::withMessages([
+                    'role_id' => 'Email are required for an existing account.'
+                ]);
+            }
+        }
+
+        if (!empty($data['role_id'])) {
+            $this->authorizeAccountRole((int) $data['role_id']);
+        }
+
+        if (!$employee->user_id && !empty($data['email'])) {
+            throw ValidationException::withMessages([
+                'email' => 'Account creation for an existing employee is not yet available.'
+            ]);
+        }
+
         $profileImage = $employee->profile_image;
 
         if ($request->hasFile('profile_image')) {
@@ -911,6 +948,7 @@ class EmployeeController extends Controller
         DB::transaction(function () use ($data, $employee, $companyId, $adminId, $profileImage, $id) {
 
             if ($employee->user_id) {
+
                 DB::table('users')
                     ->where('id', $employee->user_id)
                     ->where('company_id', $companyId)
@@ -969,6 +1007,16 @@ class EmployeeController extends Controller
 
         if (!$employee) {
             abort(404, 'Employee not found.');
+        }
+
+        if ($employee->user_id) {
+            $account = DB::table('users')
+                ->where('id', $employee->user_id)
+                ->where('company_id', $companyId)->first();
+
+            abort_unless($account, 404);
+
+            $this->authorizeAccountRole((int) $account->role_id);
         }
 
         $reportingCount = DB::table('employees')

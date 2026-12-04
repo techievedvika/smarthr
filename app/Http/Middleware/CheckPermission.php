@@ -10,19 +10,18 @@ class CheckPermission
 {
     public function handle(Request $request, Closure $next, $permission): Response
     {
-        $admin = $request->session()->get('admin');
+        if (!$request->session()->has('admin')) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Please log in to continue.'
+                ], 401);
+            }
 
-        // Check authentication
-        if (!$admin || empty($admin->id) || empty($admin->role_id)) {
-            $request->session()->forget(['admin', 'permissions']);
-
-            return redirect()->route('login')->with('error', 'Please log in to continue.');
+            return redirect()->route('login');
         }
 
-        // Check permission
-        $permissions = $request->session()->get('permissions', []);
-
-        if (!in_array($permission, $permissions, true)) {
+        if (!hasPermission($permission)) {
             abort(403, 'You do not have permission to perform this action.');
         }
 
