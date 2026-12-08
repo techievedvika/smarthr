@@ -48,5 +48,16 @@ return [
                 'permission' => 'designations.view'
             ]
         ]
+    ],
+    [
+        'title' => 'Settings',
+        'icon' => 'ti ti-settings',
+        'children' => [
+            [
+                'title' => 'Company Profile',
+                'route' => 'company.settings',
+                'permission' => 'company.profile.manage'
+            ]
+        ]
     ]
 ];

@@ -11,6 +11,7 @@ use App\Http\Controllers\Modules\SuperAdminDashboardController;
 use App\Http\Controllers\Modules\RoleController;
 use App\Http\Controllers\Modules\DashboardController;
 use App\Http\Controllers\Modules\EmployeeController;
+use App\Http\Controllers\Modules\CompanySettingController;
 
 Route::get('/', [HomeController::class, 'index'])->name('index');
 Route::get('/login', [HomeController::class, 'login'])->name('login');
@@ -87,4 +88,10 @@ Route::middleware('hrorbit.auth')->prefix('modules')->group(function () {
             Route::post('/get_role_management_data', 'get_role_management_data')->name('get_role_management_data');
             Route::post('/save_role_management', 'save_role_management')->name('save_role_management');
         });
+
+        Route::middleware('permission:company.profile.manage')->controller(CompanySettingController::class)->prefix('company-settings')->group(function () {
+            Route::get('/', 'company_settings')->name('company.settings');
+            Route::put('/update', 'update_company_settings')->name('company.settings.update');
+        });
+
     });
