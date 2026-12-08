@@ -40,19 +40,6 @@
     </div>
 
     {{-- Flash Messages --}}
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible border border-success fade show">
-            <i class="ti ti-checks-circle me-1"></i> {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible border border-danger fade show">
-            <i class="ti ti-alert-circle me-1"></i> {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
 
     {{-- Validation Errors --}}
     @if($errors->any())
@@ -110,7 +97,7 @@
                     </button>
                 </div>
 
-                <form action="{{ route('departments.store') }}" method="POST">
+                <form  id="addDepartmentForm"  action="{{ route('departments.store') }}" method="POST">
                     @csrf
                     <div class="modal-body pb-0">
                         <div class="row">
@@ -192,32 +179,32 @@
 <script src="{{ url('/') }}/assets/customjs/sweetalert2.all.min.js"></script>
 <script>
     $(document).ready(function () {
+
         $(document).on('click', '.edit-department', function () {
-            let id = $(this).data('id');
-            let name = $(this).data('name');
-            let status = $(this).data('status');
+            const id = $(this).attr('data-id');
+            const name = $(this).attr('data-name');
+            const status = $(this).attr('data-status');
+
+            HRO.clearErrors('#editDepartmentForm');
 
             $('#edit_department_name').val(name);
             $('#edit_department_status').val(status);
-            $('#editDepartmentForm').attr('action', "{{ url('/modules/departments/update') }}/" + id);
+
+            $('#editDepartmentForm').attr(
+                'action',
+                "{{ url('/modules/departments/update') }}/" + id
+            );
         });
 
-        $(document).on('submit', '.delete-department-form', function (e) {
-            e.preventDefault();
-            let form = this;
-
-            Swal.fire({
-                title: 'Are you sure?',
-                text: 'You want to delete this department?',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, delete it',
-                cancelButtonText: 'Cancel'
-            }).then((result) => {
-                if (result.isConfirmed) form.submit();
-            });
+        HRO.bindCrud({
+            addForm: '#addDepartmentForm',
+            addModal: '#add_department',
+            editForm: '#editDepartmentForm',
+            editModal: '#edit_department',
+            deleteForm: '.delete-department-form',
+            table: 'departmentTable',
+            deleteTitle: 'Delete Department?',
+            deleteMessage: 'Are you sure you want to delete this department?'
         });
     });
 

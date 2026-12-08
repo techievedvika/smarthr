@@ -16,16 +16,16 @@ Route::get('/', [HomeController::class, 'index'])->name('index');
 Route::get('/login', [HomeController::class, 'login'])->name('login');
 Route::get('/register', [HomeController::class, 'register'])->name('register');
 
-Route::post('/admin_login', [AuthController::class, 'admin_login'])->name('admin_login');
-Route::post('/register_submit', [AuthController::class, 'register_submit'])->name('register_submit');
+Route::post('/admin_login', [AuthController::class, 'admin_login'])->middleware('throttle:10,1')->name('admin_login');
+Route::post('/register_submit', [AuthController::class, 'register_submit'])->middleware('throttle:5,1')->name('register_submit');
 Route::get('/verify-email/{token}', [AuthController::class, 'verify_email'])->name('verify_email');
-Route::post('/resend-verification', [AuthController::class, 'resend_verification'])->name('resend_verification');
+Route::post('/resend-verification', [AuthController::class, 'resend_verification'])->middleware('throttle:3,1')->name('resend_verification');
 Route::get('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('hrorbit.auth');
 
 Route::get('/forgot-password', [AuthController::class, 'forgot_password'])->name('password.request');
-Route::post('/forgot-password', [AuthController::class, 'send_password_reset'])->name('password.email');
+Route::post('/forgot-password', [AuthController::class, 'send_password_reset'])->middleware('throttle:3,1')->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'reset_password'])->name('password.reset');
-Route::post('/reset-password', [AuthController::class, 'update_password'])->name('password.update');
+Route::post('/reset-password', [AuthController::class, 'update_password'])->middleware('throttle:5,1')->name('password.update');
 
 Route::get('/setup-password/{token}', [AuthController::class, 'setup_password'])->name('setup_password');
 Route::post('/setup-password/{token}', [AuthController::class, 'setup_password_store'])->name('setup_password_store');

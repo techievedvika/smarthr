@@ -422,9 +422,26 @@ Template Name: Smarthr - Bootstrap Admin Template
 				body: params.toString(),
 				signal: requestController.signal
 			})
-			.then(function (response) {
-				if (!response.ok) throw new Error('Unable to load table records.');
-				return response.json();
+			// .then(function (response) {
+			// 	if (!response.ok) throw new Error('Unable to load table records.');
+			// 	return response.json();
+			// })
+
+			.then(async function (response) { //123
+				const payload = await response.json().catch(() => ({}));
+
+				if (!response.ok) {
+					const error = new Error(
+						payload.message || 'Unable to load table records.'
+					);
+
+					error.status = response.status;
+					error.responseJSON = payload;
+
+					throw error;
+				}
+
+				return payload;
 			})
 			.then(function (response) {
 				state.totalRecords = parseInt(response.recordsTotal || 0, 10);
@@ -441,6 +458,17 @@ Template Name: Smarthr - Bootstrap Admin Template
 
 				renderRows(response.data || []);
 
+				if (response.stats && table.dataset.stats && window.HRO) { //123
+					try {
+						HRO.updateStats(
+							response.stats,
+							JSON.parse(table.dataset.stats)
+						);
+					} catch (error) {
+						console.error('Invalid table statistics configuration.', error);
+					}
+				}
+
 				var start = state.filteredRecords === 0 ? 0 : (state.page * pageLimit) + 1;
 				var end = Math.min((state.page + 1) * pageLimit, state.filteredRecords);
 
@@ -453,6 +481,9 @@ Template Name: Smarthr - Bootstrap Admin Template
 			})
 			.catch(function (error) {
 				if (error.name === 'AbortError') return;
+				if (window.HRO && error.status) { //123
+					HRO.error(error);
+				}
 
 				console.error(error);
 				tbody.innerHTML = '<tr><td colspan="' + columns.length + '" class="text-center text-danger py-4">Unable to load records. Please try again.</td></tr>';

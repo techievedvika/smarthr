@@ -49,21 +49,6 @@
     </div>
 
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-
-    @endif
-
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
     <div class="row">
         <div class="col-lg-3 col-md-6 d-flex">
             <div class="card flex-fill">
@@ -71,7 +56,7 @@
                     <span class="avatar avatar-lg bg-dark rounded-circle"><i class="ti ti-users"></i></span>
                     <div class="ms-2">
                         <p class="fs-12 fw-medium mb-1">Total Employees</p>
-                        <h4>{{ $employeeStats['total'] ?? 0 }}</h4>
+                        <h4 id="totalEmployees">{{ $employeeStats['total'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>
@@ -84,7 +69,7 @@
 
                     <div class="ms-2">
                         <p class="fs-12 fw-medium mb-1">Active</p>
-                        <h4>{{ $employeeStats['active'] ?? 0 }}</h4>
+                        <h4 id="activeEmployees">{{ $employeeStats['active'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>
@@ -96,7 +81,7 @@
                     <span class="avatar avatar-lg bg-danger rounded-circle"><i class="ti ti-user-pause"></i></span>
                     <div class="ms-2">
                         <p class="fs-12 fw-medium mb-1">Inactive</p>
-                        <h4>{{ $employeeStats['inactive'] ?? 0 }}</h4>
+                        <h4 id="inactiveEmployees">{{ $employeeStats['inactive'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>
@@ -108,7 +93,7 @@
                     <span class="avatar avatar-lg bg-info rounded-circle"><i class="ti ti-user-plus"></i></span>
                     <div class="ms-2">
                         <p class="fs-12 fw-medium mb-1">New Joiners This Month</p>
-                        <h4>{{ $employeeStats['new_joiners'] ?? 0 }}</h4>
+                        <h4 id="newJoiners">{{ $employeeStats['new_joiners'] ?? 0 }}</h4>
                     </div>
                 </div>
             </div>

@@ -69,3 +69,34 @@ if (!function_exists('canManageRole')) {
         return canRole($action, (int) $managedRoleId);
     }
 }
+
+
+if (!function_exists('getSidebarMenu')) {
+    function getSidebarMenu(): array
+    {
+        $menu = [];
+
+        foreach (config('sidebar', []) as $item) {
+            if (!empty($item['children'])) {
+                $item['children'] = array_values(array_filter(
+                    $item['children'],
+                    fn($child) =>
+                        \Illuminate\Support\Facades\Route::has($child['route']) &&
+                        (empty($child['permission']) || hasPermission($child['permission']))
+                ));
+
+                if (!empty($item['children'])) {
+                    $menu[] = $item;
+                }
+            } elseif (
+                !empty($item['route']) &&
+                \Illuminate\Support\Facades\Route::has($item['route']) &&
+                (empty($item['permission']) || hasPermission($item['permission']))
+            ) {
+                $menu[] = $item;
+            }
+        }
+
+        return $menu;
+    }
+}

@@ -472,3 +472,73 @@ window.HRO = {
         };
     }
 };
+
+HRO.bindCrud = function (options) {
+    const namespace = '.hroCrud_' + options.table;
+
+    // Add form
+    if (options.addForm) {
+        $(document)
+            .off('submit' + namespace, options.addForm)
+            .on('submit' + namespace, options.addForm, function (e) {
+                e.preventDefault();
+
+                HRO.submitForm(this, {
+                    modal: options.addModal,
+                    table: options.table,
+                    reset: true,
+                    stats: options.stats,
+                    success: options.success
+                });
+            });
+    }
+
+    // Edit form
+    if (options.editForm) {
+        $(document)
+            .off('submit' + namespace, options.editForm)
+            .on('submit' + namespace, options.editForm, function (e) {
+                e.preventDefault();
+
+                HRO.submitForm(this, {
+                    modal: options.editModal,
+                    table: options.table,
+                    stats: options.stats,
+                    success: options.success
+                });
+            });
+    }
+
+    // Delete form
+    if (options.deleteForm) {
+        $(document)
+            .off('submit' + namespace, options.deleteForm)
+            .on('submit' + namespace, options.deleteForm, function (e) {
+                e.preventDefault();
+
+                const form = this;
+                const $form = $(form);
+
+                if ($form.data('confirming') || $form.data('submitting')) return;
+
+                $form.data('confirming', true);
+
+                HRO.confirm({
+                    title: options.deleteTitle || 'Are you sure?',
+                    text: options.deleteMessage || 'Do you want to delete this record?',
+                    confirmButtonText: 'Yes, delete'
+                }).then(confirmed => {
+                    if (confirmed) {
+                        HRO.submitForm(form, {
+                            table: options.table,
+                            loadingText: 'Deleting...',
+                            stats: options.stats,
+                            success: options.success
+                        });
+                    }
+                }).finally(() => {
+                    $form.removeData('confirming');
+                });
+            });
+    }
+};

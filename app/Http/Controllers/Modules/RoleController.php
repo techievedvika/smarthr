@@ -12,18 +12,19 @@ class RoleController extends Controller{
     private function authorizeRoleAction(string $action, int $roleId = 0): void
     {
         abort_unless(
-            app(PermissionService::class)->canManage(session('admin'), $action, $roleId),
-            403, 'You are not authorized to manage this role.'  );
+            canRole($action, $roleId),
+            403,
+            'You are not authorized to manage this role.'
+        );
     }
     
     public function role()
     {
-        prints(session('admin'));
         $companyId = (int) session('admin')->company_id;
 
-        $baseQuery = DB::table('roles')->where(function ($q) use ($companyId) {
-            $q->where('company_id', 0)->orWhere('company_id', $companyId);
-        });
+        $baseQuery = DB::table('roles')
+            ->whereIn('company_id', [0, $companyId])
+            ->where('is_platform', 0);
 
         $roleStats = [
             'total' => (clone $baseQuery)->count(),
@@ -68,9 +69,9 @@ class RoleController extends Controller{
         $statusId = $request->input('status_id');
         
 
-        $baseQuery = DB::table('roles as r')->where(function ($q) use ($companyId) {
-            $q->where('r.company_id', 0)->orWhere('r.company_id', $companyId);
-        });
+       $baseQuery = DB::table('roles as r')
+                ->whereIn('r.company_id', [0, $companyId])
+                ->where('r.is_platform', 0);
 
         $totalRecords = (clone $baseQuery)->count('r.id');
 
@@ -198,9 +199,9 @@ class RoleController extends Controller{
             ];
         });
 
-        $baseStats = DB::table('roles')->where(function ($q) use ($companyId) {
-            $q->where('company_id', 0)->orWhere('company_id', $companyId);
-        });
+       $baseStats = DB::table('roles')
+                    ->whereIn('company_id', [0, $companyId])
+                    ->where('is_platform', 0);
 
         return response()->json([
             'draw' => $draw,

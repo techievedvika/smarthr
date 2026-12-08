@@ -41,20 +41,6 @@
     </div>
 
     {{-- Flash Messages --}}
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible  border border-success  fade show">
-            <i class="ti ti-check-circle me-1"></i> {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible  border border-danger  fade show">
-            <i class="ti ti-alert-circle me-1"></i> {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    @endif
-
     @if($errors->any())
         <div class="alert alert-danger alert-dismissible  border border-danger fade show">
             <strong>Please correct the following errors:</strong>
@@ -110,7 +96,7 @@
                     </button>
                 </div>
 
-                <form action="{{ route('designations.store') }}" method="POST">
+                <form id="addDesignationForm" action="{{ route('designations.store') }}" method="POST">
                     @csrf
                     <div class="modal-body pb-0">
                         <div class="row">
@@ -218,34 +204,34 @@
 <script src="{{ url('/') }}/assets/customjs/sweetalert2.all.min.js"></script>
 <script>
     $(document).ready(function () {
+
         $(document).on('click', '.edit-designation', function () {
-            let id = $(this).data('id');
-            let name = $(this).data('name');
-            let department = $(this).data('department');
-            let status = $(this).data('status');
+            const id = $(this).attr('data-id');
+            const name = $(this).attr('data-name');
+            const department = $(this).attr('data-department');
+            const status = $(this).attr('data-status');
+
+            HRO.clearErrors('#editDesignationForm');
 
             $('#edit_designation_name').val(name);
             $('#edit_designation_department').val(department);
             $('#edit_designation_status').val(status);
-            $('#editDesignationForm').attr('action', "{{ url('/modules/designations/update') }}/" + id);
+
+            $('#editDesignationForm').attr(
+                'action',
+                "{{ url('/modules/designations/update') }}/" + id
+            );
         });
 
-        $(document).on('submit', '.delete-designation-form', function (e) {
-            e.preventDefault();
-            let form = this;
-
-            Swal.fire({
-                title: 'Are you sure?',
-                text: 'You want to delete this designation?',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#d33',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, delete it',
-                cancelButtonText: 'Cancel'
-            }).then((result) => {
-                if (result.isConfirmed) form.submit();
-            });
+        HRO.bindCrud({
+            addForm: '#addDesignationForm',
+            addModal: '#add_designation',
+            editForm: '#editDesignationForm',
+            editModal: '#edit_designation',
+            deleteForm: '.delete-designation-form',
+            table: 'designationTable',
+            deleteTitle: 'Delete Designation?',
+            deleteMessage: 'Are you sure you want to delete this designation?'
         });
     });
 

@@ -671,8 +671,9 @@
 			
 				<div data-simplebar class="sidebar-inner slimscroll">
 					<div id="sidebar-menu" class="sidebar-menu">
+						 @include('modules.common.sidebar')
 
-						<ul>
+						{{-- <ul>
 							<!-- Dashboard -->
 							<li>
 								<a href="{{ route('dashboard') }}">
@@ -808,7 +809,7 @@
 								</ul>
 							</li>
 
-						</ul>
+						</ul> --}}
 
 					</div>
 				</div>
@@ -851,6 +852,7 @@
 	<script src="{{ url('/') }}/backend_assets/plugins/tom-select/tom-select.complete.min.js"></script>
 	<script src="{{ url('/') }}/backend_assets/plugins/flatpickr/plugins/monthSelect/index.js"></script>
 	<script src="{{ url('/') }}/backend_assets/js/script.js"></script>
+	<script src="{{ asset('assets/customjs/sweetalert2.all.min.js') }}"></script>
 	<script src="{{ asset('backend_assets/js/hrorbit.js') }}"></script>
 	<script>
 		$(function () {

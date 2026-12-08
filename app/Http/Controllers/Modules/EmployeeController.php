@@ -20,7 +20,29 @@ class EmployeeController extends Controller
             'You are not authorized to assign or manage this account role.'
         );
     }
-        //Department Start
+
+    private function getEmployeeStats(int $companyId): array
+    {
+        $base = DB::table('employees')
+            ->where('company_id', $companyId)
+            ->where('status_id', '!=', 3);
+
+        $monthStart = now()->startOfMonth();
+        $nextMonth = $monthStart->copy()->addMonth();
+
+        return [
+            'total' => (clone $base)->count(),
+            'active' => (clone $base)->where('status_id', 1)->count(),
+            'inactive' => (clone $base)->where('status_id', 2)->count(),
+            'new_joiners' => (clone $base)
+                ->where('joining_date', '>=', $monthStart->toDateString())
+                ->where('joining_date', '<', $nextMonth->toDateString())
+                ->count()
+        ];
+    }
+
+
+    //Department Start
 
     public function department()
     {
@@ -148,25 +170,37 @@ class EmployeeController extends Controller
         
     public function department_store(Request $request)
     {
-       $request->validate([
-            'department_name' => 'required|string|max:150|unique:departments,department_name,NULL,id,company_id,' . session('admin')->company_id . ',status_id,1',
-            'status_id'       => 'required|in:1,2'
-        ]);
-
         $companyId = (int) session('admin')->company_id;
         $adminId = (int) session('admin')->id;
 
-        DB::table('departments')->insert([
-            'company_id'      => $companyId,
-            'department_name' => trim($request->department_name),
-            'status_id'       => $request->status_id,
-            'created_by'      => $adminId,
-            'updated_by'      => $adminId,
-            'created_at'      => now(),
-            'updated_at'      => now()
+        $request->merge([
+            'department_name' => trim((string) $request->department_name)
         ]);
 
-        return redirect()->back()->with('success', 'Department added successfully!');
+        $data = $request->validate([
+            'department_name' => [
+                'required', 'string', 'max:150',
+                Rule::unique('departments', 'department_name')
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->whereIn('status_id', [1, 2]))
+            ],
+            'status_id' => 'required|in:1,2'
+        ]);
+
+        DB::table('departments')->insert([
+            'company_id' => $companyId,
+            'department_name' => $data['department_name'],
+            'status_id' => $data['status_id'],
+            'created_by' => $adminId,
+            'updated_by' => $adminId,
+            'created_at' => now(),
+            'updated_at' => now()
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Department added successfully!'
+        ], 201);
     }
 
     public function department_update(Request $request, $id)
@@ -177,26 +211,40 @@ class EmployeeController extends Controller
         $department = DB::table('departments')
             ->where('id', $id)
             ->where('company_id', $companyId)
+            ->where('status_id', '!=', 3)->first();
+
+        abort_unless($department, 404, 'Department not found.');
+
+        $request->merge([
+            'department_name' => trim((string) $request->department_name)
+        ]);
+
+        $data = $request->validate([
+            'department_name' => [
+                'required', 'string', 'max:150',
+                Rule::unique('departments', 'department_name')
+                    ->ignore($department->id)
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->whereIn('status_id', [1, 2]))
+            ],
+            'status_id' => 'required|in:1,2'
+        ]);
+
+        DB::table('departments')
+            ->where('id', $department->id)
+            ->where('company_id', $companyId)
             ->where('status_id', '!=', 3)
-            ->first();
+            ->update([
+                'department_name' => $data['department_name'],
+                'status_id' => $data['status_id'],
+                'updated_by' => $adminId,
+                'updated_at' => now()
+            ]);
 
-        if (!$department) {
-            abort(404, 'Department not found.');
-        }
-
-        $request->validate([
-            'department_name' => 'required|string|max:150|unique:departments,department_name,' . $id . ',id,company_id,' . $companyId . ',status_id,1',
-            'status_id'       => 'required|in:1,2'
+        return response()->json([
+            'status' => true,
+            'message' => 'Department updated successfully!'
         ]);
-
-        DB::table('departments')->where('id', $id)->where('company_id', $companyId)->update([
-            'department_name' => trim($request->department_name),
-            'status_id'       => $request->status_id,
-            'updated_by'      => $adminId,
-            'updated_at'      => now()
-        ]);
-
-        return redirect()->back()->with('success', 'Department updated successfully!');
     }
 
     public function department_delete($id)
@@ -204,29 +252,53 @@ class EmployeeController extends Controller
         $companyId = (int) session('admin')->company_id;
         $adminId = (int) session('admin')->id;
 
-        $department = DB::table('departments')->where('id', $id)->where('company_id', $companyId)->first();
+        return DB::transaction(function () use ($id, $companyId, $adminId) {
+            $department = DB::table('departments')
+                ->where('id', $id)
+                ->where('company_id', $companyId)
+                ->where('status_id', '!=', 3)
+                ->lockForUpdate()->first();
 
-        if (!$department) {
-            abort(404, 'Department not found.');
-        }
+            abort_unless($department, 404, 'Department not found.');
 
-        if ((int) $department->status_id === 3) {
-            return redirect()->back()->with('error', 'Department is already deleted.');
-        }
+            $hasEmployees = DB::table('employees')
+                ->where('company_id', $companyId)
+                ->where('department_id', $id)
+                ->where('status_id', '!=', 3)->exists();
 
-        $employeeCount = DB::table('employees')->where('company_id', $companyId)->where('department_id', $id)->count();
+            if ($hasEmployees) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'This department has employees. Reassign them before deleting.'
+                ], 422);
+            }
 
-        if ($employeeCount > 0) {
-            return redirect()->back()->with('error', 'This department has employees. Please reassign them before deleting.');
-        }
+            $hasDesignations = DB::table('designations')
+                ->where('company_id', $companyId)
+                ->where('department_id', $id)
+                ->where('status_id', '!=', 3)->exists();
 
-        DB::table('departments')->where('id', $id)->where('company_id', $companyId)->update([
-            'status_id'  => 3,
-            'updated_by' => $adminId,
-            'updated_at' => now()
-        ]);
+            if ($hasDesignations) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'This department has designations. Reassign or delete them first.'
+                ], 422);
+            }
 
-        return redirect()->back()->with('success', 'Department deleted successfully!');
+            DB::table('departments')
+                ->where('id', $id)
+                ->where('company_id', $companyId)
+                ->update([
+                    'status_id' => 3,
+                    'updated_by' => $adminId,
+                    'updated_at' => now()
+                ]);
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Department deleted successfully!'
+            ]);
+        });
     }
     //Department End
 
@@ -359,32 +431,47 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function designation_store(Request $request)
+   public function designation_store(Request $request)
     {
         $companyId = (int) session('admin')->company_id;
         $adminId = (int) session('admin')->id;
 
-        $request->validate([
+        $request->merge([
+            'designation_name' => trim((string) $request->designation_name)
+        ]);
+
+        $data = $request->validate([
             'designation_name' => [
                 'required', 'string', 'max:150',
-                Rule::unique('designations', 'designation_name')->where(fn($query) => $query->where('company_id', $companyId)->where('department_id', $request->department_id)->whereIn('status_id', [1, 2]))
+                Rule::unique('designations', 'designation_name')
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->where('department_id', $request->department_id)
+                        ->whereIn('status_id', [1, 2]))
             ],
-            'department_id' => ['required', 'integer', Rule::exists('departments', 'id')->where(fn($query) => $query->where('company_id', $companyId)->where('status_id', 1))],
+            'department_id' => [
+                'required', 'integer',
+                Rule::exists('departments', 'id')
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->where('status_id', 1))
+            ],
             'status_id' => 'required|in:1,2'
         ]);
 
         DB::table('designations')->insert([
-            'company_id'       => $companyId,
-            'department_id'    => $request->department_id,
-            'designation_name' => trim($request->designation_name),
-            'status_id'        => $request->status_id,
-            'created_by'       => $adminId,
-            'updated_by'       => $adminId,
-            'created_at'       => now(),
-            'updated_at'       => now()
+            'company_id' => $companyId,
+            'department_id' => $data['department_id'],
+            'designation_name' => $data['designation_name'],
+            'status_id' => $data['status_id'],
+            'created_by' => $adminId,
+            'updated_by' => $adminId,
+            'created_at' => now(),
+            'updated_at' => now()
         ]);
 
-        return redirect()->back()->with('success', 'Designation added successfully!');
+        return response()->json([
+            'status' => true,
+            'message' => 'Designation added successfully!'
+        ], 201);
     }
 
     public function designation_update(Request $request, $id)
@@ -395,31 +482,61 @@ class EmployeeController extends Controller
         $designation = DB::table('designations')
             ->where('id', $id)
             ->where('company_id', $companyId)
-            ->where('status_id', '!=', 3)
-            ->first();
+            ->where('status_id', '!=', 3)->first();
 
-        if (!$designation) {
-            abort(404, 'Designation not found.');
-        }
+        abort_unless($designation, 404, 'Designation not found.');
 
-        $request->validate([
+        $request->merge([
+            'designation_name' => trim((string) $request->designation_name)
+        ]);
+
+        $data = $request->validate([
             'designation_name' => [
                 'required', 'string', 'max:150',
-                Rule::unique('designations', 'designation_name')->ignore($id)->where(fn($query) => $query->where('company_id', $companyId)->where('department_id', $request->department_id)->whereIn('status_id', [1, 2]))
+                Rule::unique('designations', 'designation_name')
+                    ->ignore($designation->id)
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->where('department_id', $request->department_id)
+                        ->whereIn('status_id', [1, 2]))
             ],
-            'department_id' => ['required', 'integer', Rule::exists('departments', 'id')->where(fn($query) => $query->where('company_id', $companyId)->where('status_id', 1))],
+            'department_id' => [
+                'required', 'integer',
+                Rule::exists('departments', 'id')
+                    ->where(fn($q) => $q->where('company_id', $companyId)
+                        ->where('status_id', 1))
+            ],
             'status_id' => 'required|in:1,2'
         ]);
 
-        DB::table('designations')->where('id', $id)->where('company_id', $companyId)->update([
-            'department_id'    => $request->department_id,
-            'designation_name' => trim($request->designation_name),
-            'status_id'        => $request->status_id,
-            'updated_by'       => $adminId,
-            'updated_at'       => now()
-        ]);
+        if ((int) $designation->department_id !== (int) $data['department_id']) {
+            $hasEmployees = DB::table('employees')
+                ->where('company_id', $companyId)
+                ->where('designation_id', $id)
+                ->where('status_id', '!=', 3)->exists();
 
-        return redirect()->back()->with('success', 'Designation updated successfully!');
+            if ($hasEmployees) {
+                throw ValidationException::withMessages([
+                    'department_id' => 'Reassign the linked employees before changing the department.'
+                ]);
+            }
+        }
+
+        DB::table('designations')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->where('status_id', '!=', 3)
+            ->update([
+                'department_id' => $data['department_id'],
+                'designation_name' => $data['designation_name'],
+                'status_id' => $data['status_id'],
+                'updated_by' => $adminId,
+                'updated_at' => now()
+            ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Designation updated successfully!'
+        ]);
     }
 
     public function designation_delete($id)
@@ -427,32 +544,41 @@ class EmployeeController extends Controller
         $companyId = (int) session('admin')->company_id;
         $adminId = (int) session('admin')->id;
 
-        $designation = DB::table('designations')
-            ->where('id', $id)
-            ->where('company_id', $companyId)
-            ->where('status_id', '!=', 3)
-            ->first();
+        return DB::transaction(function () use ($id, $companyId, $adminId) {
+            $designation = DB::table('designations')
+                ->where('id', $id)
+                ->where('company_id', $companyId)
+                ->where('status_id', '!=', 3)
+                ->lockForUpdate()->first();
 
-        if (!$designation) {
-            abort(404, 'Designation not found.');
-        }
+            abort_unless($designation, 404, 'Designation not found.');
 
-        $employeeCount = DB::table('employees')
-            ->where('company_id', $companyId)
-            ->where('designation_id', $id)
-            ->count();
+            $hasEmployees = DB::table('employees')
+                ->where('company_id', $companyId)
+                ->where('designation_id', $id)
+                ->where('status_id', '!=', 3)->exists();
 
-        if ($employeeCount > 0) {
-            return redirect()->back()->with('error', 'This designation has employees. Please reassign them before deleting.');
-        }
+            if ($hasEmployees) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'This designation has employees. Reassign them before deleting.'
+                ], 422);
+            }
 
-        DB::table('designations')->where('id', $id)->where('company_id', $companyId)->update([
-            'status_id'  => 3,
-            'updated_by' => $adminId,
-            'updated_at' => now()
-        ]);
+            DB::table('designations')
+                ->where('id', $id)
+                ->where('company_id', $companyId)
+                ->update([
+                    'status_id' => 3,
+                    'updated_by' => $adminId,
+                    'updated_at' => now()
+                ]);
 
-        return redirect()->back()->with('success', 'Designation deleted successfully!');
+            return response()->json([
+                'status' => true,
+                'message' => 'Designation deleted successfully!'
+            ]);
+        });
     }
     //Designation End
 
@@ -537,6 +663,7 @@ class EmployeeController extends Controller
     {
         // prints(session('admin'));
         $companyId = (int) session('admin')->company_id;
+        $employeeStats = $this->getEmployeeStats($companyId);
 
         $departments = DB::table('departments')
             ->where('company_id', $companyId)
@@ -565,12 +692,6 @@ class EmployeeController extends Controller
                 session('admin'), 'can_assign_users', (int) $role->id
             ))->values();
 
-        $employeeStats = [
-            'total' => DB::table('employees')->where('company_id', $companyId)->where('status_id', '!=', 3)->count(),
-            'active' => DB::table('employees')->where('company_id', $companyId)->where('status_id', 1)->count(),
-            'inactive' => DB::table('employees')->where('company_id', $companyId)->where('status_id', 2)->count(),
-            'new_joiners' => DB::table('employees')->where('company_id', $companyId)->where('status_id', '!=', 3)->whereMonth('joining_date', now()->month)->whereYear('joining_date', now()->year)->count()
-        ];
 
         return view('modules.employee.employee', compact('departments', 'designations', 'managers', 'employeeStats','roles'));
     }
@@ -909,7 +1030,8 @@ class EmployeeController extends Controller
             'draw' => $draw,
             'recordsTotal' => $totalRecords,
             'recordsFiltered' => $filteredRecords,
-            'data' => $data
+            'data' => $data,
+            'stats' => $this->getEmployeeStats($companyId)
         ]);
     }
 
