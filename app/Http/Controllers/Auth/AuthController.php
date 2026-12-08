@@ -244,7 +244,13 @@ class AuthController extends Controller
     {
         $request->validate(['email' => 'required|email|max:255']);
 
-        $user = DB::table('users')->where('email', strtolower(trim($request->email)))->first();
+        // $user = DB::table('users')->where('email', strtolower(trim($request->email)))->first();
+
+        $user = DB::table('users')
+                ->where('email', strtolower(trim($request->email)))
+                ->where('status_id', self::STATUS_ACTIVE)
+                ->whereNotNull('email_verified_at')
+                ->first();
 
         if ($user) {
             $this->sendPasswordSetupEmail($user);
@@ -364,14 +370,24 @@ class AuthController extends Controller
     }
 
     
-     public function setup_password($token)
+    public function setup_password($token)
     {
          
+        // $setup = DB::table('password_reset_tokens')
+        //     ->join('users', 'users.id', '=', 'password_reset_tokens.user_id')
+        //     ->where('password_reset_tokens.token_hash', $token)
+        //     ->whereNull('password_reset_tokens.used_at')
+        //     // ->where('password_reset_tokens.expires_at', '>', now())
+        //     ->whereNull('users.email_verified_at')
+        //     ->select('users.name', 'users.email')
+        //     ->first();
+
         $setup = DB::table('password_reset_tokens')
             ->join('users', 'users.id', '=', 'password_reset_tokens.user_id')
-            ->where('password_reset_tokens.token_hash', $token)
+            ->where('password_reset_tokens.token_hash', hash('sha256', $token))
             ->whereNull('password_reset_tokens.used_at')
-            // ->where('password_reset_tokens.expires_at', '>', now())
+            ->where('password_reset_tokens.expires_at', '>', now())
+            ->where('users.status_id', self::STATUS_PENDING)
             ->whereNull('users.email_verified_at')
             ->select('users.name', 'users.email')
             ->first();
@@ -399,9 +415,9 @@ class AuthController extends Controller
                 // $tokenHash = hash('sha256', $token);
 
                 $setupToken = DB::table('password_reset_tokens')
-                    ->where('token_hash', $token)
+                    ->where('token_hash',  hash('sha256', $token))
                     ->whereNull('used_at')
-                    // ->where('expires_at', '>', now())
+                    ->where('expires_at', '>', now())
                     ->lockForUpdate()
                     ->first();
 

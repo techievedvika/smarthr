@@ -736,7 +736,8 @@ class EmployeeController extends Controller
 
         if ($request->hasFile('profile_image')) {
             $image = $request->file('profile_image');
-            $imageName = uniqid('emp_', true) . '.' . $image->getClientOriginalExtension();
+            // $imageName = uniqid('emp_', true) . '.' . $image->getClientOriginalExtension();
+            $imageName = Str::uuid() . '.' . $image->extension();
             $image->move(public_path('backend_assets/document/profile'), $imageName);
             $profileImage = 'backend_assets/document/profile/' . $imageName;
         }
@@ -764,7 +765,7 @@ class EmployeeController extends Controller
 
                     DB::table('password_reset_tokens')->insert([
                         'user_id' => $userId,
-                        'token_hash' => $plainToken,
+                        'token_hash' => hash('sha256', $plainToken),
                         'expires_at' => now()->addHours(24),
                         'used_at' => null,
                         'created_at' => now(),
@@ -1094,7 +1095,8 @@ class EmployeeController extends Controller
 
         if ($request->hasFile('profile_image')) {
             $image = $request->file('profile_image');
-            $imageName = Str::uuid() . '.' . $image->getClientOriginalExtension();
+            // $imageName = Str::uuid() . '.' . $image->getClientOriginalExtension();
+            $imageName = Str::uuid() . '.' . $image->extension();
             $image->move(public_path('backend_assets/document/profile'), $imageName);
             $profileImage = 'backend_assets/document/profile/' . $imageName;
         }

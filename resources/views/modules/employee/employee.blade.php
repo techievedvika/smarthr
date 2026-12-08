@@ -139,11 +139,12 @@
 
            <div class="custom-datatable-filter table-responsive">
 				<table class="table datatable" id="employeeTable"
-					data-server-side="true"
-					data-url="{{ route('employees.data') }}"
-					data-search-input="#employeeSearch"
-					data-department-filter="#departmentFilter"
-					data-status-filter="#statusFilter">
+                    data-server-side="true"
+                    data-url="{{ route('employees.data') }}"
+                    data-search-input="#employeeSearch"
+                    data-department-filter="#departmentFilter"
+                    data-status-filter="#statusFilter"
+                    data-stats='{"total":"#totalEmployees","active":"#activeEmployees","inactive":"#inactiveEmployees","new_joiners":"#newJoiners"}'>
 					<thead>
 						<tr>
 							<th data-field="employee_code">Emp ID</th>
@@ -528,7 +529,6 @@
 
 
 @section('script')
-<script src="{{ url('/') }}/assets/customjs/sweetalert2.all.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     window.fillEditForm = function (data) {
@@ -793,8 +793,12 @@ const designationData = [
     @endforeach
 ];
 
-document.getElementById('designation_id').dataset.options = JSON.stringify(designationData);
-document.getElementById('edit_designation_id').dataset.options = JSON.stringify(designationData);
+['designation_id', 'edit_designation_id'].forEach(id => {
+    const element = document.getElementById(id);
+    if (element) {
+        element.dataset.options = JSON.stringify(designationData);
+    }
+});
 
 $('#department_id').on('change', function () {
     filterDesignations('department_id', 'designation_id');

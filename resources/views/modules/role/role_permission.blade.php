@@ -134,7 +134,6 @@
 
 
 @section('script')
-<script src="{{ url('/') }}/assets/customjs/sweetalert2.all.min.js"></script>
 <script>
 $(document).ready(function () {
 
