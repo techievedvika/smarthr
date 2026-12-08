@@ -194,7 +194,7 @@
                 <button type="button" class="btn-close custom-btn-close" data-bs-dismiss="modal"><i class="ti ti-x"></i></button>
             </div>
 
-            <form action="{{ route('employees.store') }}" method="POST" enctype="multipart/form-data">
+            <form id="addEmployeeForm" action="{{ route('employees.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <input type="hidden" name="_form_type" value="add">
                 <div class="modal-body pb-0">
@@ -414,7 +414,6 @@
 @endif
 
 
-
 @if(hasPermission('employees.edit'))
 
 <div class="modal fade" id="edit_employee" tabindex="-1">
@@ -501,7 +500,7 @@
 
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Account Role <span class="text-danger">*</span></label>
-                            <select name="role_id" id="edit_role_id" class="form-select" required>
+                             <select name="role_id" id="edit_role_id" class="form-select">
                                 <option value="">Select Account Role</option>
                                 @foreach($roles as $role)
                                     <option value="{{ $role->id }}" {{ $isAddValidation && old('role_id') == $role->id ? 'selected' : '' }}>
@@ -821,15 +820,15 @@ $('#edit_department_id').on('change', function () {
 });
 
 
-$(document).on('submit', '#addEmployeeForm', function (e) {
-    e.preventDefault();
+    $(document).on('submit', '#addEmployeeForm', function (e) {
+        e.preventDefault();
 
-    HRO.submitForm(this, {
-        modal: '#add_employee',
-        table: 'employeeTable',
-        success: () => this.reset()
+        HRO.submitForm(this, {
+            modal: '#add_employee',
+            table: 'employeeTable',
+            reset: true
+        });
     });
-});
 
 $(document).on('submit', '#editEmployeeForm', function (e) {
     e.preventDefault();

@@ -12,9 +12,11 @@
             <h4 class="mb-1">Role Management</h4>
             <p class="text-muted mb-0">Manage system and company roles</p>
         </div>
+        @if(canRole('can_create'))
         <button type="button" class="btn btn-primary" id="addRoleBtn">
             <i class="ti ti-plus me-1"></i> Add Role
         </button>
+        @endif
     </div>
 
     {{-- <div class="row mb-3">

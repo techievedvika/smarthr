@@ -431,7 +431,12 @@ Template Name: Smarthr - Bootstrap Admin Template
 				state.filteredRecords = parseInt(response.recordsFiltered || 0, 10);
 
 				var totalPages = Math.max(1, Math.ceil(state.filteredRecords / pageLimit));
-				if (state.page >= totalPages) state.page = totalPages - 1;
+				// if (state.page >= totalPages) state.page = totalPages - 1;
+				if (state.page >= totalPages) {
+					state.page = totalPages - 1;
+					loadData();
+					return;
+				}
 				if (state.page < 0) state.page = 0;
 
 				renderRows(response.data || []);

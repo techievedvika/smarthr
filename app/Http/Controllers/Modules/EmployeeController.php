@@ -687,8 +687,12 @@ class EmployeeController extends Controller
             });
 
         } catch (\Throwable $e) {
-            report($e);
-            return redirect()->back()->with('error', 'Unable to add employee. Please try again.')->withInput();
+                report($e);
+
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Unable to add employee. Please try again.'
+                ], 500);
         }
 
         // Send account setup invitation after successful database transaction
@@ -712,7 +716,14 @@ class EmployeeController extends Controller
                     </div>
                 ';
 
-                send_mail($data['email'], [], 'Set Up Your Hrorbit Account', $message, null, null, 'Hrorbit Account Setup');
+                $sent  = send_mail($data['email'], [], 'Set Up Your Hrorbit Account', $message, null, null, 'Hrorbit Account Setup');
+                if (!$sent) {
+                    return response()->json([
+                        'status' => true,
+                        'type' => 'warning',
+                        'message' => 'Employee created successfully, but the account invitation email could not be sent.'
+                    ], 201);
+                }
 
             } catch (\Throwable $e) {
                 report($e);
@@ -780,9 +791,7 @@ class EmployeeController extends Controller
                 $q->where('e.employee_code', 'like', "%{$search}%")
                     ->orWhere('e.first_name', 'like', "%{$search}%")
                     ->orWhere('e.last_name', 'like', "%{$search}%")
-                    ->orWhere('e.email', 'like', "%{$search}%")
                     ->orWhere('u.email', 'like', "%{$search}%")
-                    ->orWhere('e.phone', 'like', "%{$search}%")
                     ->orWhere('u.phone', 'like', "%{$search}%")
                     ->orWhere('dep.department_name', 'like', "%{$search}%")
                     ->orWhere('des.designation_name', 'like', "%{$search}%");
@@ -794,8 +803,8 @@ class EmployeeController extends Controller
         $columns = [
             0 => 'e.employee_code',
             1 => 'e.first_name',
-            2 => 'e.email',
-            3 => 'e.phone',
+            2 => 'u.email',
+            3 => 'u.phone',
             4 => 'dep.department_name',
             5 => 'des.designation_name',
             6 => 'e.joining_date',
@@ -818,7 +827,12 @@ class EmployeeController extends Controller
             ->limit($length)
             ->get();
 
-        $data = $employees->map(function ($employee) {
+        $canEdit = hasPermission('employees.edit');
+        $canDelete = hasPermission('employees.delete');
+
+        $data = $employees->map(function ($employee) use ($canEdit, $canDelete) {
+            $canManageAccount = ($canEdit || $canDelete) && (empty($employee->user_id) ||  canRole('can_assign_users', (int) $employee->account_role_id));
+           
             $employeeName = trim($employee->first_name . ' ' . $employee->last_name);
             $joiningDate = $employee->joining_date
                 ? \Carbon\Carbon::parse($employee->joining_date)->format('d M Y')
@@ -833,7 +847,7 @@ class EmployeeController extends Controller
 
             $actionHtml = '<div class="action-icon d-inline-flex">';
 
-            if (hasPermission('employees.edit')) {
+            if ($canEdit && $canManageAccount) {
                 $actionHtml .= '<a href="javascript:void(0);" class="me-2 edit-employee"
                     data-id="' . (int) $employee->id . '"
                     data-code="' . e($employee->employee_code ?? '') . '"
@@ -865,7 +879,7 @@ class EmployeeController extends Controller
                 </a>';
             }
 
-            if (hasPermission('employees.delete')) {
+            if ($canDelete && $canManageAccount) {
                 $actionHtml .= '<form action="' . route('employees.delete', ['id' => $employee->id]) . '" method="POST" class="delete-employee-form d-inline">
                     ' . csrf_field() . '
                     ' . method_field('DELETE') . '

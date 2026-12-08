@@ -18,6 +18,7 @@ class RoleController extends Controller{
     
     public function role()
     {
+        prints(session('admin'));
         $companyId = (int) session('admin')->company_id;
 
         $baseQuery = DB::table('roles')->where(function ($q) use ($companyId) {
@@ -102,17 +103,18 @@ class RoleController extends Controller{
             0 => 'r.id',
             1 => 'r.role_name',
             2 => 'r.is_system',
+            3 => 'total_users',
             4 => 'r.status_id',
             5 => 'r.created_at'
         ];
 
-        $orderColumn = (int) $request->input('order.0.column', 0);
-        $orderDirection = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $orderColumn = (int) $request->input('order_column', -1);
+        $orderDirection = $request->input('order_dir') === 'desc' ? 'desc' : 'asc';
 
         if (isset($columns[$orderColumn])) {
             $query->orderBy($columns[$orderColumn], $orderDirection);
         } else {
-            $query->orderBy('r.is_system', 'desc')->orderBy('r.role_name');
+            $query->orderByDesc('r.is_system')->orderBy('r.role_name');
         }
 
         $roles = $query->select(
@@ -477,14 +479,11 @@ class RoleController extends Controller{
             return response()->json(['message' => 'A role cannot manage itself.'], 422);
         }
 
-        $roleIds = DB::table('roles')
-            ->where(function ($q) use ($companyId) {
-                $q->where('company_id', 0)->orWhere('company_id', $companyId);
-            })
+        $roleIds = app(PermissionService::class)
+            ->companyRoles($companyId)
             ->where('status_id', 1)
             ->whereIn('id', [$managerRoleId, $managedRoleId])
-            ->pluck('id')
-            ->toArray();
+            ->pluck('id')->map(fn($id) => (int) $id)->toArray();
 
         if (!in_array($managerRoleId, $roleIds) || ($managedRoleId !== 0 && !in_array($managedRoleId, $roleIds))) {
             return response()->json(['message' => 'Selected role not found.'], 404);

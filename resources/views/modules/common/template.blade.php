@@ -682,18 +682,31 @@
 							</li>
 
 							<!-- Roles -->
-							<li class="submenu">
-								<a href="javascript:void(0);">
-									<i class="ti ti-user-star"></i>
-									<span>Role</span>
-									<span class="menu-arrow"></span>
-								</a>
-								<ul>
-									<li><a href="{{ route('role') }}">List</a></li>
-									<li><a href="{{ route('role_permissions') }}">Permission</a></li>
-									<li><a href="{{ route('role_management') }}">Management</a></li>
-								</ul>
-							</li>
+							@if(hasPermission('company.roles.view') ||
+								hasPermission('company.roles.permissions') ||
+								hasPermission('company.roles.manage'))
+
+								<li class="submenu">
+									<a href="javascript:void(0);">
+										<i class="ti ti-user-star"></i>
+										<span>Role</span>
+										<span class="menu-arrow"></span>
+									</a>
+									<ul>
+										@if(hasPermission('company.roles.view'))
+											<li><a href="{{ route('role') }}">List</a></li>
+										@endif
+
+										@if(hasPermission('company.roles.permissions'))
+											<li><a href="{{ route('role_permissions') }}">Permission</a></li>
+										@endif
+
+										@if(hasPermission('company.roles.manage'))
+											<li><a href="{{ route('role_management') }}">Management</a></li>
+										@endif
+									</ul>
+								</li>
+							@endif
 
 							<!-- Employees -->
 							<li class="submenu">
